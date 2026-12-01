@@ -279,6 +279,34 @@ REMEDIATION: Dict[str, str] = {
         "Correct the table alias in the formula, or declare the table it "
         "names."
     ),
+    "FML003": (
+        "Rewrite the formula in Quickbase formula syntax: text in double "
+        "quotes, `&` to join text, `=` to compare, `and`/`or`/`not`, `//` "
+        "comments, and `var <type> name = value;` with every use written "
+        "`$name`. The platform saves the formula without reading it, so the "
+        "error appears the first time a record shows the field."
+    ),
+    "FML004": (
+        "Replace the function with the Quickbase one named in the finding. "
+        "Only the functions in the formula function reference exist; anything "
+        "else is rejected as an unknown function when the formula runs."
+    ),
+    "FML005": (
+        "Convert the value to the type the function or operator takes, as the "
+        "finding says: `ToDate()` for a Date/Time used as a Date, `ToText()` "
+        "or `&` for text, `ToNumber()` for a number held as text, a Duration "
+        "such as `Days(n)` to move a date."
+    ),
+    "FML006": (
+        "Make the formula return the type its field, column or rule needs, or "
+        "change the field type to match what the formula returns. A form-rule "
+        "condition must be a Boolean."
+    ),
+    "FML007": (
+        "Use the form the finding names. The formula is valid, so nothing will "
+        "report it, but it returns a different answer from the one it appears "
+        "to ask for."
+    ),
 }
 
 
