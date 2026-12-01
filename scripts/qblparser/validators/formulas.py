@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterator, List, Mapping, Set, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Set, Tuple
 
 from qblparser.contracts import QBLIssue
+from qblparser.qbl_schema.formula_functions import field_formula_type, kind_result_type
+from qblparser.validators.formula_language import check_formula
+
+LANGUAGE_PROPERTIES = ("Formula", "ColorFormula")
 
 TOKEN = re.compile(r"\[([^\]\[]*)\]")
 
@@ -54,6 +58,23 @@ def _field_labels(table: Mapping[str, Any]) -> Set[str]:
         if isinstance(label, str) and label.strip():
             labels.add(label.strip())
     return labels
+
+
+def _field_types(table: Mapping[str, Any]) -> Dict[str, Optional[str]]:
+    types: Dict[str, Optional[str]] = {}
+    fields = table.get("Fields")
+    if not isinstance(fields, Mapping):
+        return types
+    for field in fields.values():
+        if not isinstance(field, Mapping):
+            continue
+        properties = field.get("Properties")
+        if not isinstance(properties, Mapping):
+            continue
+        label = properties.get("Label")
+        if isinstance(label, str) and label.strip():
+            types[label.strip()] = field_formula_type(str(field.get("Type", "")))
+    return types
 
 
 def _field_labels_by_id(table: Mapping[str, Any]) -> Dict[str, str]:
@@ -216,12 +237,19 @@ def validate_qbl_formulas(qbl_data: Any) -> List[QBLIssue]:
                 continue
             labels = _field_labels(table)
             by_id = _field_labels_by_id(table)
+            field_types = _field_types(table)
             base = f"{app_key} > Tables > {table_key}"
 
             for (logical_id, path, qbl_type, prop, formula,
                  derived, unmapped) in _formula_holders(
                 table, base, table_key, by_id, frozenset(), frozenset()
             ):
+                if prop in LANGUAGE_PROPERTIES:
+                    expected = kind_result_type(qbl_type) if prop == "Formula" else None
+                    for code, message in check_formula(formula, field_types, expected):
+                        issues.append(_issue(code, logical_id, path, qbl_type,
+                                             f"'{prop}' {message}"))
+
                 seen: Dict[str, bool] = {}
                 for raw in TOKEN.findall(formula):
                     token = raw.strip()
