@@ -5,7 +5,11 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Set, Tuple
 
 from qblparser.contracts import QBLIssue
 from qblparser.qbl_schema.formula_functions import field_formula_type, kind_result_type
-from qblparser.validators.formula_language import check_formula
+from qblparser.validators.formula_language import (
+    FormulaSyntaxError,
+    check_formula,
+    tokenize,
+)
 
 LANGUAGE_PROPERTIES = ("Formula", "ColorFormula")
 
@@ -73,7 +77,11 @@ def _field_types(table: Mapping[str, Any]) -> Dict[str, Optional[str]]:
             continue
         label = properties.get("Label")
         if isinstance(label, str) and label.strip():
-            types[label.strip()] = field_formula_type(str(field.get("Type", "")))
+            kind = field_formula_type(str(field.get("Type", "")))
+            types[label.strip()] = kind
+            field_id = field.get("Id")
+            if isinstance(field_id, int) and not isinstance(field_id, bool):
+                types[f"{FIELD_ID_PREFIX}{field_id}"] = kind
     return types
 
 
@@ -154,6 +162,51 @@ def _is_unmapped_aggregate(token: str, unmapped: Set[str]) -> bool:
     return bool(match) and match.group("label") in unmapped
 
 
+def _variable_names(app: Mapping[str, Any]) -> Set[str]:
+    names = set()
+    variables = app.get("Variables")
+    if not isinstance(variables, Mapping):
+        return names
+    for variable in variables.values():
+        if not isinstance(variable, Mapping):
+            continue
+        properties = variable.get("Properties")
+        if not isinstance(properties, Mapping):
+            continue
+        name = properties.get("Name")
+        if isinstance(name, str) and name.strip():
+            names.add(name.strip())
+    return names
+
+
+def _strip_comments(text: str) -> str:
+    out = []
+    in_text = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == '"':
+            in_text = not in_text
+        elif not in_text and text.startswith("//", i):
+            end = text.find("\n", i)
+            if end == -1:
+                break
+            i = end
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _bracketed_tokens(prop: str, formula: str) -> List[str]:
+    if prop not in LANGUAGE_PROPERTIES:
+        return TOKEN.findall(formula)
+    try:
+        return [token.value for token in tokenize(formula) if token.kind == "FIELD"]
+    except FormulaSyntaxError:
+        return TOKEN.findall(_strip_comments(formula))
+
+
 def _table_aliases(app: Mapping[str, Any]) -> Set[str]:
     aliases = set()
     tables = app.get("Tables")
@@ -228,6 +281,7 @@ def validate_qbl_formulas(qbl_data: Any) -> List[QBLIssue]:
         if not isinstance(app, Mapping):
             continue
         aliases = _table_aliases(app)
+        variables = _variable_names(app)
         tables = app.get("Tables")
         if not isinstance(tables, Mapping):
             continue
@@ -251,13 +305,13 @@ def validate_qbl_formulas(qbl_data: Any) -> List[QBLIssue]:
                                              f"'{prop}' {message}"))
 
                 seen: Dict[str, bool] = {}
-                for raw in TOKEN.findall(formula):
+                for raw in _bracketed_tokens(prop, formula):
                     token = raw.strip()
                     if not token or token in seen:
                         continue
                     seen[token] = True
 
-                    if token in BUILTIN_TOKENS or token.startswith(FIELD_ID_PREFIX):
+                    if token in BUILTIN_TOKENS or token.lower().startswith(FIELD_ID_PREFIX):
                         continue
 
                     if token.startswith(TABLE_ALIAS_PREFIX):
@@ -270,6 +324,7 @@ def validate_qbl_formulas(qbl_data: Any) -> List[QBLIssue]:
                         continue
 
                     if (token not in labels
+                            and token not in variables
                             and token not in derived
                             and not _is_unmapped_aggregate(token, unmapped)):
                         issues.append(_issue(

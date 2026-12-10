@@ -401,6 +401,8 @@ class _Checker:
             label = node[1]
             if label.startswith("_DBID_") or label == "_APP_ID_":
                 return "Text"
+            if label[:5].lower() == "_fid_":
+                label = "_fid_" + label[5:].strip()
             found = self.fields.get(label)
             return found or ANY
         if kind == "var":
