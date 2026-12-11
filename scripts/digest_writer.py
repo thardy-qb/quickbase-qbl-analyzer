@@ -628,6 +628,7 @@ def write_digest(
     warnings: Sequence[str],
     has_table_schema: bool,
     inventory_path: str,
+    quickbase_check: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, str]]:
     """Write the orientation digest and return any credential findings."""
     lines: List[str] = [
@@ -648,6 +649,11 @@ def write_digest(
     # one section that is urgent rather than descriptive.
     credential_findings = scan_parsed_data(parsed_data)
     lines.extend(render_section(credential_findings))
+
+    if quickbase_check is not None:
+        from qb_check import digest_lines
+
+        lines.extend(digest_lines(quickbase_check))
 
     _architecture(lines, parsed_data)
     _integration_surface(lines, parsed_data)

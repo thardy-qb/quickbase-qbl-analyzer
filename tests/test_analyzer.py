@@ -614,10 +614,10 @@ class TestCollectionColumnsReference(AnalyzerTestCase):
                                  "--limit", "1")
                 self.assertEqual(result.returncode, 0, f"{collection}.{column}: {result.stdout}")
 
-    def test_the_rendered_reference_lists_every_collection(self):
+    def test_the_collection_reference_lists_every_collection(self):
         reference = REPO_ROOT / "references" / "collection-columns.md"
         if not reference.exists():
-            self.skipTest("collection-columns.md is generated when the Skill is rendered")
+            self.skipTest("collection-columns.md is not present in this checkout")
         text = reference.read_text(encoding="utf-8")
         for name in ("relationships", "pipeline_steps", "rules", "fields"):
             self.assertIn(f"## `{name}`", text)

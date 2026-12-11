@@ -2,13 +2,29 @@
 
 A [Claude Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) that turns a Quickbase QBL export into something you can ask questions about — and, from the same run, an Excel workbook and CSVs.
 
-It runs entirely on files you supply. There is no Quickbase API client, no credential handling, and no network access.
+It is offline by default: analysis runs entirely on files you supply, with no network access. An optional Quickbase syntax check sends the export to Quickbase's syntax check and uses a user token that you store in your operating system's credential store. Without a stored token, and without asking for the check, nothing leaves your machine.
 
 ## Two things it gives you
 
 **A queryable model of the application.** Ask what a pipeline does, what breaks if you delete a field, which tables an integration writes to, who can see what, or where the technical debt is. A digest gives complete orientation; a query command answers the specifics without loading the whole inventory.
 
 **A spreadsheet.** One sheet per populated collection, plus CSVs and normalized JSON.
+
+## Optional: check with Quickbase
+
+Quickbase's syntax check (`https://api.quickbase.com/v1/solutions/syntaxcheck`) reads a QBL document and reports the warnings and errors the platform would raise, without creating or changing anything. To use it:
+
+```bash
+python3 scripts/store_token.py                      # once, in a terminal: realm (e.g. myrealm) and token
+python3 scripts/qb_check.py export.qbl.yaml         # or --format json, --output FILE
+python3 scripts/qbl_analyzer.py summary export.qbl.yaml --output-dir out --quickbase-check
+python3 scripts/check_token.py                      # shows the store and realm, never the token
+python3 scripts/store_token.py --remove             # delete the stored token
+```
+
+The token is stored in the macOS Keychain, Windows Credential Manager or the Linux Secret Service, beside the realm it belongs to. It is read only immediately before the request, and is never taken from an argument, file or environment variable, or printed. `store_token.py` refuses to run without a terminal. The companion `quickbase-qbl-app-builder` Skill uses the same stored token.
+
+`qb_check.py` exits 0 when no errors are found, 1 when errors are found, and 2 when the check could not run. With `--quickbase-check` the digest gains a "Quickbase syntax check" section and `manifest.json` a `quickbase_check` entry.
 
 ## What it parses
 
@@ -108,11 +124,11 @@ python3 -m unittest discover -s tests
 
 Standard library only, no runner or install required. The tests drive the CLI against the fixtures in `tests/fixtures/` and cover artifact generation, table-schema enrichment (including cross-app lookup and summary targets), behavior with no table schema, every query operator and output format, error handling and exit codes, and a check that fields read only by pipelines are not flagged as unused.
 
-`tests/test_privacy.py` is an ordinary test like the rest. It scans every file in the Skill, bundled dependencies included, and fails on an email address outside the documentation domains, a Quickbase hostname that is neither public nor a placeholder, a URL carrying a dbid, or a module that imports a networking library.
+`tests/test_privacy.py` is an ordinary test like the rest. It scans every file in the Skill, bundled dependencies included, and fails on an email address outside the documentation domains, a Quickbase hostname that is neither public nor a placeholder, a URL carrying a dbid, or a module other than the syntax-check module that imports a networking library.
 
 ## Requirements
 
-Python 3.9 or later. No install step and no network access.
+Python 3.9 or later. No install step. Network access is needed only for the optional Quickbase syntax check.
 
 Inputs are capped at 32 MB. Parsing expands a QBL export by roughly 150–200x in peak memory — it builds the entity inventory, cross-reference matrices, and usage analysis in RAM, so a 1.6 MB synthetic export peaks at about 255 MB. Raise `MAX_INPUT_BYTES` in `scripts/qbl_analyzer.py` if you have the headroom.
 
@@ -132,6 +148,10 @@ scripts/query_engine.py      Filter and project collections
 scripts/digest_writer.py     Size-bounded orientation digest
 scripts/workbook_writer.py   Excel workbook generation
 scripts/secret_scanner.py    Hardcoded credential detection
+scripts/qb_check.py          Optional Quickbase syntax check
+scripts/qb_auth.py           Token lookup in the OS credential store
+scripts/store_token.py       Store or remove the token (terminal only)
+scripts/check_token.py       Show whether a token is stored
 scripts/workflows/executive/ Inventory enrichment beyond the raw parse
 scripts/qblparser/           QBL parser
 scripts/vendor/{yaml,xlsxwriter}/  Bundled third-party dependencies
@@ -157,7 +177,7 @@ Two deliberate limits:
 
 ## Privacy
 
-QBL exports describe real applications, and everything stays local: no input file is transmitted, and files that look like they carry credentials are refused. The included `.gitignore` excludes common QBL and table schema filenames so exports don't get committed by accident.
+QBL exports describe real applications, and everything stays local unless you run the optional Quickbase syntax check, which sends that one file to Quickbase; no input file is otherwise transmitted, and files that look like they carry credentials are refused. The included `.gitignore` excludes common QBL and table schema filenames so exports don't get committed by accident.
 
 Interpreting formulas, pipeline configuration, page code, and integration endpoints is the point of the tool, so those are quoted freely when they answer a question. What the Skill avoids is bulk dumping — pasting an entire export or a whole collection into a conversation when a targeted answer will do.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""File-only Quickbase QBL solution analysis and query CLI."""
+"""Quickbase QBL solution analysis and query CLI. Offline unless --quickbase-check is given."""
 
 from __future__ import annotations
 
@@ -64,6 +64,12 @@ def parse_args() -> argparse.Namespace:
     summary.add_argument("--table-schema", type=Path, default=None)
     summary.add_argument("--output-dir", type=Path, required=True)
     summary.add_argument("--label", default="")
+    summary.add_argument(
+        "--quickbase-check",
+        action="store_true",
+        help="Also run Quickbase's syntax check on the export (optional; needs a stored "
+             "token, see store_token.py). Sends the file to Quickbase.",
+    )
 
     collections = subparsers.add_parser(
         "collections",
@@ -496,6 +502,16 @@ def run_summary(args: argparse.Namespace) -> Dict[str, Any]:
     qbl_version = detect_qbl_version(qbl_data)
     table_schema = load_optional_schema(table_schema_file)
 
+    quickbase_check = None
+    if getattr(args, "quickbase_check", False):
+        # Imported only on request: this is the one path that uses the network.
+        import qb_check
+
+        try:
+            quickbase_check = qb_check.run_check(qbl_file)
+        except qb_check.CheckUnavailable as exc:
+            quickbase_check = {"checked": False, "reason": str(exc)}
+
     workflow_root = SCRIPT_DIR / "workflows" / "executive"
     sys.path.insert(0, str(workflow_root))
     from utils.executive_service import ExecutiveSummaryService  # type: ignore
@@ -553,6 +569,7 @@ def run_summary(args: argparse.Namespace) -> Dict[str, Any]:
         warnings=warnings,
         has_table_schema=bool(table_schema_file),
         inventory_path=json_path.name,
+        quickbase_check=quickbase_check,
     )
 
     breakdown = issue_breakdown(issues)
@@ -587,6 +604,8 @@ def run_summary(args: argparse.Namespace) -> Dict[str, Any]:
             ),
         },
     }
+    if quickbase_check is not None:
+        manifest["quickbase_check"] = quickbase_check
     bundle_path = output_dir / "qbl-solution-overview.zip"
     manifest["outputs"]["bundle"] = str(bundle_path)
     write_json(manifest_path, manifest)

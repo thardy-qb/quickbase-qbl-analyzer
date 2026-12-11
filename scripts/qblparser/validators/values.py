@@ -4,7 +4,9 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from qblparser.contracts import QBLIssue
 from qblparser.qbl_schema import NESTED_DOCUMENTED_PROPERTIES, get_resource_spec
-from qblparser.qbl_schema.schema_types import SCHEMA_ENUMS
+import re
+
+from qblparser.qbl_schema.schema_types import SCHEMA_ENUMS, SCHEMA_SCALAR_TYPES
 from qblparser.utils.qbl_tags import tag_of
 
 
@@ -148,6 +150,7 @@ def validate_qbl_values(qbl_data: Any) -> List[QBLIssue]:
         issues.extend(_check_unsupported_type(logical_id, qbl_type, path))
         issues.extend(_check_nested_enums(logical_id, qbl_type, properties, path))
         issues.extend(_check_schema_enums(logical_id, qbl_type, properties, path))
+        issues.extend(_check_scalar_types(logical_id, qbl_type, properties, path))
         issues.extend(_check_known_values(logical_id, qbl_type, properties, path))
 
         for key_type, prop, found_on in _unsupported_properties_present(
@@ -331,6 +334,70 @@ def _check_schema_enums(
         issues.append(_issue(
             "VAL010", "error", logical_id, f"{path} > Properties > {dotted}", qbl_type,
             f"'{dotted}' is '{value}', which is not one of {shown}",
+        ))
+    return issues
+
+
+_SCALAR_TYPES_BY_TYPE: Dict[str, Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]]] = {}
+for (_scalar_type, _scalar_path), _scalar in SCHEMA_SCALAR_TYPES.items():
+    _SCALAR_TYPES_BY_TYPE.setdefault(_scalar_type, {})[_scalar_path] = _scalar
+
+_INTEGER_TEXT = re.compile(r"^-?[0-9]+$")
+_NUMBER_TEXT = re.compile(r"^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$")
+
+_KIND_WORDS = {
+    "integer": "a whole number",
+    "number": "a number",
+    "boolean": "true or false",
+}
+
+
+def _fits_kind(value: Any, kind: str) -> bool:
+    if kind == "boolean":
+        if isinstance(value, bool):
+            return True
+        return isinstance(value, str) and value.strip().lower() in ("true", "false")
+    if isinstance(value, bool):
+        return False
+    if kind == "integer":
+        if isinstance(value, int):
+            return True
+        return isinstance(value, str) and bool(_INTEGER_TEXT.match(value.strip()))
+    if kind == "number":
+        if isinstance(value, (int, float)):
+            return True
+        return isinstance(value, str) and bool(_NUMBER_TEXT.match(value.strip()))
+    return True
+
+
+def _check_scalar_types(
+    logical_id: str, qbl_type: str, properties: Mapping[str, Any], path: str
+) -> List[QBLIssue]:
+    declared = _SCALAR_TYPES_BY_TYPE.get(qbl_type)
+    if not declared:
+        return []
+
+    enum_paths = _SCHEMA_ENUMS_BY_TYPE.get(qbl_type) or {}
+    issues: List[QBLIssue] = []
+    for dotted, (kinds, consts) in declared.items():
+        found, value = _walk_path(properties, dotted)
+        if not found or value is None or tag_of(value):
+            continue
+        if isinstance(value, (list, dict)):
+            continue
+        if isinstance(value, str) and dotted in enum_paths:
+            continue
+        if isinstance(value, str) and value in consts:
+            continue
+        if any(_fits_kind(value, kind) for kind in kinds):
+            continue
+        wanted = [_KIND_WORDS.get(kind, kind) for kind in kinds]
+        wanted += [f"'{const}'" if const else "blank" for const in consts]
+        issues.append(_issue(
+            "VAL011", "error", logical_id, f"{path} > Properties > {dotted}", qbl_type,
+            f"'{dotted}' is {value!r}; Quickbase's schema requires "
+            f"{' or '.join(wanted)} here, and the platform rejects this value "
+            f"with BadProperty",
         ))
     return issues
 
