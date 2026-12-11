@@ -163,6 +163,12 @@ REMEDIATION: Dict[str, str] = {
         "no node for. If the value looks right, confirm it "
         "against a fresh export before assuming the document is wrong."
     ),
+    "VAL011": (
+        "Write the value as the type the message names: a whole number such "
+        "as `2` (not `two` or `2.0`), `true` or `false` (not `yes`, `1` or "
+        "`0`), or one of the literal alternatives it lists. A string that "
+        "reads as the right type, such as `'2'` or `'true'`, is accepted."
+    ),
 
     "STR001": (
         "Add a `QB::HomePage` under the application's `Pages`. A dashboard in "

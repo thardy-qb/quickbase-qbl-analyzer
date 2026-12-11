@@ -14,6 +14,6 @@ Explaining formulas, pipeline configuration, page code, and integration endpoint
 
 Default to returning both the workbook and the ZIP bundle. If the user specifies an audience, detail level, or focus area, tailor the written summary while preserving the complete generated outputs.
 
-Do not make API calls. Do not ask users for Quickbase tokens or other credentials. Do not process `.env` or `config.yaml` files. If an uploaded file appears to contain credentials, stop processing that file, do not reproduce its values, and tell the user to remove it and rotate any potentially exposed credential.
+Analysis makes no API calls. The only exception is the optional Quickbase syntax check, run only when the user asks and has stored a token themselves in a terminal with `scripts/store_token.py`. Never ask users to paste a token or other credentials into the conversation. Do not process `.env` or `config.yaml` files. If an uploaded file appears to contain credentials, stop processing that file, do not reproduce its values, and tell the user to remove it and rotate any potentially exposed credential.
 
 Keep customer QBL content private and avoid pasting large raw sections into chat.

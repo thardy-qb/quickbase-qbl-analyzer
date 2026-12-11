@@ -121,14 +121,20 @@ class FixtureHygieneTests(unittest.TestCase):
         )
 
     def test_no_module_can_open_a_network_connection(self):
-        """The file-only promise, enforced against what is on disk.
+        """Analysis is offline; only the optional syntax check may touch the network.
 
-        This Skill parses what the user uploads and never calls Quickbase, so
-        no shipped module may import a networking library. `urllib.parse` only
+        This Skill parses what the user uploads. The one module allowed to
+        import a networking library is `scripts/qblparser/syntax_check.py`,
+        which sends a file to Quickbase's syntax check when the user asks for
+        that. Every other module is forbidden, including `qb_check.py`, which
+        reaches the network only through that module. `urllib.parse` only
         splits strings and is allowed.
         """
+        allowed = {"scripts/qblparser/syntax_check.py"}
         hits = {}
         for path in sorted((SKILL_ROOT / "scripts").rglob("*.py")):
+            if path.relative_to(SKILL_ROOT).as_posix() in allowed:
+                continue
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if NETWORK_IMPORT.match(line):
                     hits.setdefault(str(path.relative_to(SKILL_ROOT)), set()).add(f"{number}: {line.strip()}")

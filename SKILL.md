@@ -1,6 +1,6 @@
 ---
 name: quickbase-qbl-analyzer
-description: Parse a Quickbase QBL (Quickbase Language) export into a queryable inventory, then answer questions about the application - architecture, data model, pipelines and integrations, formulas, permissions, dependencies, and technical debt. Also produces an Excel workbook and CSVs. Use for QBL parsing, architecture review, impact analysis ("what breaks if I change this field"), pipeline and integration review, solution inventory, and application documentation. Accepts one QBL YAML file plus an optional Quickbase table schema JSON file. Supports QBL schema versions through v0.15.
+description: Parse a Quickbase QBL (Quickbase Language) export into a queryable inventory, then answer questions about the application - architecture, data model, pipelines and integrations, formulas, permissions, dependencies, and technical debt. Also produces an Excel workbook and CSVs. Use for QBL parsing, architecture review, impact analysis ("what breaks if I change this field"), pipeline and integration review, solution inventory, and application documentation. Accepts one QBL YAML file plus an optional Quickbase table schema JSON file. Supports QBL schema versions through v0.15. Analysis is offline; an optional step checks the export with Quickbase's syntax check when the user asks and has stored a token.
 license: MIT
 ---
 
@@ -10,7 +10,28 @@ Turn a Quickbase QBL export into something you can ask questions about.
 
 The primary use is interpretation: explaining what an application does, how its pipelines and integrations work, what depends on what, and where the risks are. A spreadsheet and CSVs come out of the same run for users who want them.
 
-Use this Skill only with files supplied by the user. Never call Quickbase or any other external API. Never request or use a user token, service-account token, password, `.env` file, or credentials file of any kind.
+Use this Skill only with files supplied by the user. Analysis is offline: it reads the supplied files and calls nothing. The one exception is the optional Quickbase syntax check described below, which runs only when the user asks for it. Never request or use a service-account token, password, `.env` file, or credentials file of any kind.
+
+## Optional: check with Quickbase
+
+The Quickbase syntax check is optional, reads only, and creates nothing in Quickbase. It sends the export to Quickbase's syntax check (`https://api.quickbase.com/v1/solutions/syntaxcheck`), which reports the warnings and errors the platform would raise, with line numbers and logical IDs. Offer it after the analysis only when the user wants it and a token is already stored. Check with:
+
+```bash
+python3 <skill-dir>/scripts/check_token.py
+```
+
+If no token is stored and the user wants the check, tell them to run `python3 <skill-dir>/scripts/store_token.py` themselves in a terminal. It prompts for the realm (for example `myrealm`) and the token, and keeps them in the operating system's credential store. Never ask the user to paste a token into the conversation, and never accept one if offered; tell them to store it in a terminal instead. The token is never passed on a command line or written to a file.
+
+Run the check on its own, or as part of the analysis:
+
+```bash
+python3 <skill-dir>/scripts/qb_check.py "<qbl-file>" [--format json]
+python3 <skill-dir>/scripts/qbl_analyzer.py summary "<qbl-file>" --output-dir "<output-dir>" --quickbase-check
+```
+
+With `--quickbase-check` the digest gains a `## Quickbase syntax check` section and `manifest.json` gains a `quickbase_check` entry. If the check cannot run, the analysis still completes and the section says why.
+
+`qb_check.py` exits 0 when Quickbase accepts the file with no errors, 1 when it reports errors, and 2 when the check could not run (no stored token, token refused, network). A token created in one realm works only in that realm. The companion `quickbase-qbl-app-builder` Skill reads the same stored token.
 
 ## Inputs
 

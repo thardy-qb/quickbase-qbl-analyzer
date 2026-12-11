@@ -18,7 +18,7 @@ on it before reporting.
 ## Scope
 
 In scope: anything in this repository, including how the Skill handles
-Quickbase user tokens and the data in the QBL it reads.
+the optional Quickbase syntax check (the stored user token and the QBL file it sends) and the data in the QBL it reads.
 
 Out of scope: Quickbase itself, and Claude itself. Report those to their
 vendors.
